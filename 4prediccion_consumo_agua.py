@@ -1,8 +1,14 @@
+import os
+import pickle
+
 import pandas as pd
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error
+
+RUTA_MODELO = "modelo_consumo_agua.pkl"
 
 app = FastAPI(
     title="API Predicción de Consumo de Agua",
@@ -10,7 +16,7 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# 1. Datos y entrenamiento del modelo al iniciar la API
+# 1. Datos, entrenamiento/guardado en .pkl y carga del modelo
 datos = {
     "habitantes": [1, 2, 3, 4, 5, 6, 7, 8],
     "consumo": [5, 9, 13, 16, 21, 24, 29, 32],
@@ -20,8 +26,14 @@ df = pd.DataFrame(datos)
 X = df[["habitantes"]]
 y = df["consumo"]
 
-modelo = LinearRegression()
-modelo.fit(X, y)
+if os.path.exists(RUTA_MODELO):
+    with open(RUTA_MODELO, "rb") as archivo:
+        modelo = pickle.load(archivo)
+else:
+    modelo = LinearRegression()
+    modelo.fit(X, y)
+    with open(RUTA_MODELO, "wb") as archivo:
+        pickle.dump(modelo, archivo)
 
 y_predicho = modelo.predict(X)
 mae = float(mean_absolute_error(y, y_predicho))
@@ -36,17 +48,9 @@ class PrediccionRequest(BaseModel):
 
 
 # 3. Endpoints
-@app.get("/")
-def inicio():
-    return {
-        "mensaje": "API de predicción de consumo de agua activa",
-        "endpoints": {
-            "metricas": "/metricas",
-            "predecir_get": "/predecir?habitantes=10",
-            "predecir_post": "/predecir",
-            "documentacion": "/docs",
-        },
-    }
+@app.get("/", include_in_schema=False)
+def ir_a_swagger():
+    return RedirectResponse(url="/docs")
 
 
 @app.get("/metricas")
